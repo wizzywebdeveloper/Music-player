@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Advanced Music Player — Equalizer + Visualizer</title>
+<style>
+  :root{
+    --accent-start:#667eea;
+    --accent-end:#764ba2;
+    --bg:#ADD8E6;
+    --card:#ffffffcc;
+    --muted:#999;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0;font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif}
+  body{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:18px;
+    background: linear-gradient(180deg,var(--bg),#BFE6FF);
+  }
+
+  .player {
+    width:100%;
+    max-width:900px;
+    background:var(--card);
+    border-radius:18px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.18);
+    overflow:hidden;
+    display:grid;
+    grid-template-columns: 360px 1fr;
+    gap:0;
+  }
+
+  /* Left column: album & controls */
+  .left {
+    padding:18px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+  }
+
+  .album-art {
+    width:320px;
+    height:320px;
+    border-radius:18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:120px;
+    color:white;
+    background:linear-gradient(135deg,var(--accent-start),var(--accent-end));
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+    overflow:hidden;
+    transition:transform .3s ease;
+  }
+
+  /* rotation animation; only applied when .playing class is present */
+  @keyframes spin {
+    from{ transform: rotate(0deg) }
+    to{ transform: rotate(360deg) }
+  }
+  .album-art.playing{
+    animation: spin 12s linear infinite;
+  }
+
+  .song-info{
+    width:100%;
+    text-align:center;
+  }
+  .song-title{ font-size:20px; font-weight:700; color:#222; margin-bottom:6px }
+  .song-artist{ font-size:14px; color:var(--muted); margin-bottom:6px }
+
+  .progress-wrap{ width:100% }
+  .progress-container{
+    width:100%; height:8px; background:#eee; border-radius:8px; position:relative; cursor:pointer;
+  }
+  .progress-bar{ height:100%; width:0%; border-radius:8px; background:linear-gradient(90deg,var(--accent-start),var(--accent-end)) }
+
+  .time-display{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:6px }
+
+  .controls{
+    display:flex; gap:12px; align-items:center; justify-content:center; margin-top:10px;
+  }
+  .btn{
+    background:none;border:none;cursor:pointer;font-size:22px;padding:10px;color:var(--accent-start);
+  }
+  .play-btn{
+    width:64px;height:64px;border-radius:999px;background:linear-gradient(135deg,var(--accent-start),var(--accent-end));color:white;font-size:26px;border:none;display:flex;align-items:center;justify-content:center;
+  }
+
+  .volume-row{ display:flex; gap:10px; align-items:center; width:100%; padding:0 6px; margin-top:6px }
+  .volume-row input[type="range"]{ flex:1; height:6px; background:#eee; border-radius:6px }
+
+  /* Right column: EQ + visualizer + playlist */
+  .right{
+    padding:18px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+
+  .eq {
+    display:flex;
+    gap:12px;
+    align-items:flex-end;
+    justify-content:flex-start;
+    padding:8px;
+    background:#fafafa;
+    border-radius:10px;
+    border:1px solid #f0f0f0;
+  }
+  .eq .band {
+    display:flex; flex-direction:column; align-items:center; gap:8px; width:72px;
+  }
+  .band input[type="range"]{
+    writing-mode: bt-lr; /* vertical */
+    -webkit-appearance: slider-vertical;
+    width: 18px; height:120px;
+  }
+  .band label{ font-size:12px; color:var(--muted) }
+  .band .val{ font-size:12px; color:var(--muted) }
+
+  .visualizer-card{
+    background:linear-gradient(180deg,#fff,#fbfbff);
+    border-radius:12px;
+    padding:10px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+    display:flex; gap:12px; align-items:center;
+  }
+  #waveform{
+    width:100%; height:120px; border-radius:8px; background:#f6f7fb; display:block;
+  }
+
+  .playlist{
+    margin-top:6px; max-height:220px; overflow:auto; border-top:1px solid #eee;
+  }
+  .playlist-item{
+    padding:12px 10px; display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer;
+  }
+  .playlist-item:hover{ background:#f9f9ff }
+  .playlist-item.active{ background: linear-gradient(90deg, rgba(102,126,234,0.07), rgba(118,75,162,0.07)); color:var(--accent-start); font-weight:600 }
+
+  .autoplay-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding-top:8px; border-top:1px dashed #eee; margin-top:6px }
+
+  /* responsive: stack columns for small screens */
+  @media (max-width:880px){
+    .player{ grid-template-columns: 1fr; max-width:420px }
+    .album-art{ width:220px; height:220px; font-size:84px }
+    .left{ padding:14px }
+    .right{ padding:14px }
+  }
+
+  @media (max-width:420px){
+    .album-art{ width:180px; height:180px; font-size:64px }
+  }
+
+  /* small touch-friendly adjustments */
+  button:active{ transform:scale(.98) }
+  input[type="range"]{ touch-action:none }
+</style>
+</head>
+<body>
+
+<div class="player" role="application" aria-label="Advanced music player">
+  <div class="left">
+    <!-- Album art -->
+    <div id="albumArt" class="album-art" aria-hidden="true">🎵</div>
+
+    <!-- Song meta -->
+    <div class="song-info">
+      <div id="songTitle" class="song-title">Song Title</div>
+      <div id="songArtist" class="song-artist">Artist Name</div>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-wrap" style="width:100%">
+      <div id="progressContainer" class="progress-container" aria-label="Seek bar" role="slider" tabindex="0">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div class="time-display">
+        <span id="currentTime">0:00</span>
+        <span id="duration">0:00</span>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button id="prevBtn" class="btn" title="Previous">⏮️</button>
+      <button id="playPauseBtn" class="play-btn" title="Play / Pause">▶️</button>
+      <button id="nextBtn" class="btn" title="Next">⏭️</button>
+    </div>
+
+    <!-- Volume -->
+    <div class="volume-row" aria-label="Volume control">
+      <div>🔊</div>
+      <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Volume slider" />
+    </div>
+
+  </div>
+
+  <div class="right">
+    <!-- Hidden audio element required for <audio> playback & media element source -->
+    <audio id="audio" preload="auto"></audio>
+
+    <!-- Equalizer: 3 bands -->
+    <div>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Equalizer</div>
+      <div class="eq" role="group" aria-label="3 band equalizer">
+        <div class="band">
+          <label for="bass">Bass</label>
+          <input id="bass" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Bass gain (dB)">
+          <div class="val" id="bassVal">0 dB</div>
+        </div>
+        <div class="band">
+          <label for="mid">Mid</label>
+          <input id="mid" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Mid gain (dB)">
+          <div class="val" id="midVal">0 dB</div>
+        </div>
+        <div class="band">
+          <label for="treble">Treble</label>
+          <input id="treble" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Treble gain (dB)">
+          <div class="val" id="trebleVal">0 dB</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visualizer -->
+    <div class="visualizer-card" aria-hidden="false">
+      <canvas id="waveform" width="600" height="120"></canvas>
+    </div>
+
+
+      <!-- Search Bar -->
+<div style="margin-bottom:6px">
+  <input id="searchInput" type="text" placeholder="Search songs..." 
+         style="width:100%;padding:6px;border-radius:6px;border:1px solid #ccc" 
+         aria-label="Search songs" />
+</div>
+
+    
+
+
+    <!-- Playlist -->
+    <div style="margin-top:6px">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Playlist</div>
+      <div id="playlist" class="playlist" role="list"></div>
+    </div>
+
+    <div class="autoplay-row">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span>Autoplay</span>
+        <button id="autoplayToggle" style="width:46px;height:26px;border-radius:13px;border:none;background:#eee;cursor:pointer"></button>
+      </div>
+      <div style="color:var(--muted);font-size:13px">Tap song to play • Touch friendly</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================
+   Data: playlist (add your files)
+   ============================ */
+const songs = [
+  { title: "Someone You love", artist: "Dustin Hatzenbuhler",
+    src: "songs/Dustin_Hatzenbuhler-Someone-you-love.mp3", duration: 185, emoji: "🎵" },
+
+  { title: "I Need You Jesus", artist: "Hillsong Worship",
+    src: "songs/Hillsong_Worship-I-Need-You-Jesus.mp3", duration: 670, emoji: "🎵" },
+
+
+    { title: "How great thu art", artist: "Jesus Worship",
+    src: "songs/Jesus_worship-How-great-thu-art.mp3", duration: 308, emoji: "🌙" },
+
+    { title: "Surender", artist: "Morgan_Faleolo",
+    src: "songs/Jesus_worship-How-great-thu-art.mp3", duration: 308, emoji: "🌙" },
+
+    { title: "Surrender", artist: "Rob_Beckley",
+    src: "songs/Jesus_worship-How-great-thu-art.mp3", duration: 308, emoji: "🌙" },
+
+
+
+
+  // Example local files (ensure you have these or replace with your paths)
+  { title: "Ocean Waves", artist: "Nature Sounds", src: "songs/ocean-waves.mp3", duration: 182, emoji: "🌊" }
+];
+
+/* ============================
+   DOM refs
+   ============================ */
+const searchInput = document.getElementById('searchInput');
+const audio = document.getElementById('audio');
+const albumArt = document.getElementById('albumArt');
+const songTitle = document.getElementById('songTitle');
+const songArtist = document.getElementById('songArtist');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const progressBar = document.getElementById('progressBar');
+const progressContainer = document.getElementById('progressContainer');
+const currentTimeEl = document.getElementById('currentTime');
+const durationEl = document.getElementById('duration');
+const playlistEl = document.getElementById('playlist');
+const autoplayToggle = document.getElementById('autoplayToggle');
+const volumeSlider = document.getElementById('volumeSlider');
+
+const bassInput = document.getElementById('bass');
+const midInput = document.getElementById('mid');
+const trebleInput = document.getElementById('treble');
+const bassVal = document.getElementById('bassVal');
+const midVal = document.getElementById('midVal');
+const trebleVal = document.getElementById('trebleVal');
+
+const waveformCanvas = document.getElementById('waveform');
+const wfCtx = waveformCanvas.getContext('2d');
+
+/* ============================
+   Player state
+   ============================ */
+let currentIndex = 0;
+let autoplay = false;
+let audioCtx = null;
+let sourceNode = null;
+let analyser = null;
+let gainNode = null;
+let filterBass = null, filterMid = null, filterTreble = null;
+let animationId = null;
+
+/* ============================
+   Setup Audio Context + Graph
+   We create the graph when the user interacts (play),
+   to avoid the auto-play policy blocking audio context resume.
+   Graph: mediaElementSource -> bass -> mid -> treble -> gain -> analyser -> destination
+   ============================ */
+function initAudioGraphIfNeeded(){
+  if (audioCtx) return;
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  sourceNode = audioCtx.createMediaElementSource(audio);
+
+  // Filters:
+  filterBass = audioCtx.createBiquadFilter(); filterBass.type = 'lowshelf'; filterBass.frequency.value = 120;
+  filterMid = audioCtx.createBiquadFilter(); filterMid.type = 'peaking'; filterMid.frequency.value = 1000; filterMid.Q.value = 1;
+  filterTreble = audioCtx.createBiquadFilter(); filterTreble.type = 'highshelf'; filterTreble.frequency.value = 4000;
+
+  // Master gain (used with volume slider)
+  gainNode = audioCtx.createGain(); gainNode.gain.value = Number(volumeSlider.value);
+
+  // Analyser for waveform
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+
+  // Connect nodes in series
+  sourceNode.connect(filterBass);
+  filterBass.connect(filterMid);
+  filterMid.connect(filterTreble);
+  filterTreble.connect(gainNode);
+  gainNode.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+/* ============================
+   Load song meta into UI and audio.src
+   ============================ */
+function loadSong(index){
+  currentIndex = index;
+  const s = songs[index];
+  songTitle.textContent = s.title;
+  songArtist.textContent = s.artist;
+  albumArt.textContent = s.emoji || '🎵';
+  durationEl.textContent = formatTime(s.duration || 0);
+
+  if (s.src){
+    audio.src = s.src;
+  } else {
+    audio.removeAttribute('src');
+    console.warn('No src for song', s.title);
+  }
+
+  updatePlaylistUI();
+}
+
+// function filterPlaylist(query) {
+//   const filteredSongs = songs.filter(s => 
+//     s.title.toLowerCase().includes(query.toLowerCase()) ||
+//     s.artist.toLowerCase().includes(query.toLowerCase())
+//   );
+//   renderPlaylist(filteredSongs);
+// }
+
+
+function filterPlaylist(query) {
+  const filteredSongs = songs
+    .map((s, idx) => ({ ...s, originalIndex: idx })) // store original index
+    .filter(s => s.title.toLowerCase().includes(query.toLowerCase()) ||
+                 s.artist.toLowerCase().includes(query.toLowerCase()));
+
+  playlistEl.innerHTML = filteredSongs.map((s) => `
+    <div class="playlist-item" role="listitem" data-index="${s.originalIndex}" tabindex="0">
+      <div style="display:flex;flex-direction:column">
+        <div style="font-size:14px">${s.title}</div>
+        <div style="font-size:12px;color:var(--muted)">${s.artist}</div>
+      </div>
+      <div style="font-size:12px;color:var(--muted)">${formatTime(s.duration || 0)}</div>
+    </div>
+  `).join('');
+}
+
+
+
+/* ============================
+   Play / Pause handling
+   ============================ */
+async function togglePlay(){
+  // ensure audio graph exists, resume context on user gesture
+  initAudioGraphIfNeeded();
+  if (audioCtx.state === 'suspended') {
+    try { await audioCtx.resume(); } catch(e) { console.warn(e) }
+  }
+
+  if (audio.paused){
+    // try to play
+    try {
+      await audio.play();
+      playPauseBtn.textContent = '⏸️';
+      albumArt.classList.add('playing');
+      startVisualizer();
+    } catch(err){
+      console.error('Play failed:', err);
+    }
+  } else {
+    audio.pause();
+    playPauseBtn.textContent = '▶️';
+    albumArt.classList.remove('playing');
+    stopVisualizer();
+  }
+}
+
+playPauseBtn.addEventListener('click', togglePlay);
+
+/* ============================
+   Next / Prev
+   ============================ */
+nextBtn.addEventListener('click', () => {
+  currentIndex = (currentIndex + 1) % songs.length;
+  loadSong(currentIndex);
+  audio.play();
+  playPauseBtn.textContent = '⏸️';
+  albumArt.classList.add('playing');
+});
+
+prevBtn.addEventListener('click', () => {
+  currentIndex = (currentIndex - 1 + songs.length) % songs.length;
+  loadSong(currentIndex);
+  audio.play();
+  playPauseBtn.textContent = '⏸️';
+  albumArt.classList.add('playing');
+});
+
+/* ============================
+   Time updates & progress seeking
+   ============================ */
+audio.addEventListener('timeupdate', () => {
+  if (audio.duration && !isNaN(audio.duration)) {
+    const percent = (audio.currentTime / audio.duration) * 100;
+    progressBar.style.width = percent + '%';
+    currentTimeEl.textContent = formatTime(audio.currentTime);
+  }
+});
+
+audio.addEventListener('ended', () => {
+  albumArt.classList.remove('playing');
+  playPauseBtn.textContent = '▶️';
+  if (autoplay) {
+    currentIndex = (currentIndex + 1) % songs.length;
+    loadSong(currentIndex);
+    audio.play();
+  } else {
+    stopVisualizer();
+  }
+});
+
+progressContainer.addEventListener('click', (e) => {
+  if (!audio.duration) return;
+  const rect = progressContainer.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  audio.currentTime = pct * audio.duration;
+});
+
+/* allow keyboard seeking (left/right) for accessibility */
+progressContainer.addEventListener('keydown', (e) => {
+  if (!audio.duration) return;
+  if (e.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - 5);
+  if (e.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+});
+
+/* ============================
+   Volume control -> master gain node
+   ============================ */
+volumeSlider.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  if (gainNode) gainNode.gain.value = v;
+  else audio.volume = v; // fallback if audio graph not created yet
+});
+
+/* ============================
+   Equalizer control handlers
+   ============================ */
+function updateEqValues(){
+  const bass = Number(bassInput.value);
+  const mid = Number(midInput.value);
+  const treble = Number(trebleInput.value);
+  bassVal.textContent = `${bass} dB`;
+  midVal.textContent = `${mid} dB`;
+  trebleVal.textContent = `${treble} dB`;
+
+  if (filterBass) filterBass.gain.value = bass;
+  if (filterMid) filterMid.gain.value = mid;
+  if (filterTreble) filterTreble.gain.value = treble;
+}
+
+[bassInput, midInput, trebleInput].forEach(inp => inp.addEventListener('input', () => {
+  updateEqValues();
+}));
+
+/* ============================
+   Playlist rendering / click
+   ============================ */
+function renderPlaylist(list = songs) {
+  playlistEl.innerHTML = list.map((s, i) => `
+    <div class="playlist-item" role="listitem" data-index="${i}" tabindex="0">
+      <div style="display:flex;flex-direction:column">
+        <div style="font-size:14px">${s.title}</div>
+        <div style="font-size:12px;color:var(--muted)">${s.artist}</div>
+      </div>
+      <div style="font-size:12px;color:var(--muted)">${formatTime(s.duration || 0)}</div>
+    </div>
+  `).join('');
+}
+
+
+
+
+
+
+
+
+
+playlistEl.addEventListener('click', (e) => {
+  const item = e.target.closest('.playlist-item');
+  if (!item) return;
+  const idx = Number(item.dataset.index);
+  loadSong(idx);
+  // ensure audio graph exists so audio plays routed through eq/analyser
+  initAudioGraphIfNeeded();
+  audio.play();
+  playPauseBtn.textContent = '⏸️';
+  albumArt.classList.add('playing');
+});
+
+playlistEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const item = e.target.closest('.playlist-item');
+    if (!item) return;
+    const idx = Number(item.dataset.index);
+    loadSong(idx);
+    initAudioGraphIfNeeded();
+    audio.play();
+  }
+});
+
+function updatePlaylistUI(){
+  document.querySelectorAll('.playlist-item').forEach((node) => {
+    node.classList.toggle('active', Number(node.dataset.index) === currentIndex);
+  });
+}
+
+/* ============================
+   Autoplay toggle
+   ============================ */
+autoplayToggle.addEventListener('click', () => {
+  autoplay = !autoplay;
+  autoplayToggle.style.background = autoplay ? 'linear-gradient(90deg,var(--accent-start),var(--accent-end))' : '#eee';
+});
+
+/* ============================
+   Visualizer (waveform)
+   ============================ */
+function startVisualizer(){
+  if (!analyser){
+    // ensure graph exists
+    initAudioGraphIfNeeded();
+
+    if (!analyser){
+      console.warn('Visualizer not available');
+      return;
+    }
+  }
+  cancelAnimationFrame(animationId);
+  analyser.fftSize = 2048;
+  const bufferLength = analyser.fftSize;
+  const dataArray = new Uint8Array(bufferLength);
+
+  function draw(){
+    animationId = requestAnimationFrame(draw);
+    analyser.getByteTimeDomainData(dataArray);
+
+    // clear
+    wfCtx.clearRect(0,0,waveformCanvas.width,waveformCanvas.height);
+
+    wfCtx.lineWidth = 2;
+    wfCtx.beginPath();
+
+    const sliceWidth = waveformCanvas.width / bufferLength;
+    let x = 0;
+    for (let i = 0; i < bufferLength; i++){
+      const v = dataArray[i] / 128.0; // 0..2
+      const y = v * waveformCanvas.height / 2;
+      if (i === 0) wfCtx.moveTo(x, y);
+      else wfCtx.lineTo(x, y);
+      x += sliceWidth;
+    }
+    wfCtx.strokeStyle = 'rgba(102, 126, 234, 0.95)';
+    wfCtx.stroke();
+
+    // subtle fill
+    wfCtx.lineWidth = 1;
+    wfCtx.globalAlpha = 0.08;
+    wfCtx.fillStyle = 'rgba(118,75,162,0.7)';
+    wfCtx.fillRect(0, waveformCanvas.height/2 + 1, waveformCanvas.width, waveformCanvas.height/2);
+    wfCtx.globalAlpha = 1;
+  }
+
+  draw();
+}
+
+function stopVisualizer(){
+  cancelAnimationFrame(animationId);
+  // clear canvas a bit
+  wfCtx.clearRect(0,0,waveformCanvas.width,waveformCanvas.height);
+}
+
+/* responsive canvas sizing */
+function resizeCanvas(){
+  waveformCanvas.width = waveformCanvas.clientWidth * (window.devicePixelRatio || 1);
+  waveformCanvas.height = waveformCanvas.clientHeight * (window.devicePixelRatio || 1);
+  wfCtx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+}
+window.addEventListener('resize', () => {
+  // reset transform before resize (avoid multiple scales)
+  wfCtx.setTransform(1,0,0,1,0,0);
+  resizeCanvas();
+});
+resizeCanvas();
+
+/* ============================
+   Utilities
+   ============================ */
+function formatTime(seconds){
+  if (!seconds || isNaN(seconds)) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+/* ============================
+   Initialization
+   ============================ */
+renderPlaylist();
+loadSong(0);
+updateEqValues();
+
+// ensure when a song metadata loads we display real duration if available
+audio.addEventListener('loadedmetadata', () => {
+  if (audio.duration && isFinite(audio.duration)) durationEl.textContent = formatTime(audio.duration);
+});
+
+// If user navigates away or audio stops, stop visualization
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopVisualizer();
+});
+
+/* Accessibility hint: allow double-tap on album art to toggle play/pause */
+albumArt.addEventListener('click', () => togglePlay());
+
+
+searchInput.addEventListener('input', (e) => {
+  const query = e.target.value;
+  filterPlaylist(query);
+});
+
+
+</script>
+
+</body>
+</html>
